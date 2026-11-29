@@ -10,6 +10,8 @@ from action0.client import json_field
 from action0.client import path_param
 from action0.client import query
 from action0.req import Method
+from action0.req import Request
+from action0.url import Url
 
 from ..models.content import ContentFile
 from ..models.content import DirectoryEntry
@@ -41,9 +43,15 @@ class GetContent(GitHubOperation[ContentFile | list[DirectoryEntry]]):
     >>> operation.as_request("https://api.github.com").url.as_str()
     'https://api.github.com/repos/octo/demo/contents/src/app.py'
 
-    (The field is ``file_path`` because ``path`` is the operation's own
-    path template attribute; an empty string lists the repository
-    root.)
+    The field is ``file_path`` because ``path`` is the operation's own
+    path template attribute. It is the one kind of path parameter whose
+    slashes separate path segments (``path_param(allow_slash=True)``);
+    everything else in a segment is percent-encoded. An empty string
+    lists the repository root:
+
+    >>> root = GetContent(owner="octo", repo="demo", file_path="")
+    >>> root.as_request("https://api.github.com").url.as_str()
+    'https://api.github.com/repos/octo/demo/contents'
     """
 
     method = Method.GET
@@ -52,8 +60,9 @@ class GetContent(GitHubOperation[ContentFile | list[DirectoryEntry]]):
     owner: str = path_param()
     repo: str = path_param()
 
-    file_path: str = path_param()
-    """The path within the repository — a file for a
+    file_path: str = path_param(allow_slash=True)
+    """The path within the repository, without a leading or trailing
+    slash — a file for a
     :py:class:`~action0.github.models.content.ContentFile` result, a
     directory (or ``""`` for the root) for a list of
     :py:class:`~action0.github.models.content.DirectoryEntry`."""
@@ -61,6 +70,27 @@ class GetContent(GitHubOperation[ContentFile | list[DirectoryEntry]]):
     ref: str | None = query(default=None)
     """The branch, tag or sha to read from; ``None`` uses the
     repository's default branch."""
+
+    def as_request(self, base_url: str | Url | None = None) -> Request:
+        """
+        Build the request. The repository root — an empty ``file_path``
+        — has no segment below ``/contents``, and a path parameter
+        cannot be empty, so its request is built from a template of its
+        own.
+
+        :param base_url: the URL the endpoint path is appended to
+        :return: the request, ready to be sent through a backend
+        :raises ValueError: if a segment of ``file_path`` is empty,
+                            ``.`` or ``..``
+        """
+        if self.file_path != "":
+            return super().as_request(base_url)
+        root = _GetRootContent(owner=self.owner, repo=self.repo, ref=self.ref)
+        request = root.as_request(base_url)
+        # the options belong to this operation, not to the stand-in
+        if self.request_options is not None:
+            self.request_options.apply(request)
+        return request
 
     def load_json(self, data: Any) -> ContentFile | list[DirectoryEntry]:
         """
@@ -70,6 +100,23 @@ class GetContent(GitHubOperation[ContentFile | list[DirectoryEntry]]):
         if isinstance(data, list):
             return [DirectoryEntry.from_json(item) for item in data]
         return ContentFile.from_json(data)
+
+
+class _GetRootContent(GitHubOperation[Any]):
+    """
+    ``GET /repos/{owner}/{repo}/contents`` — the request for the
+    repository root. A stand-in that
+    :py:meth:`GetContent.as_request` builds its request from; it is
+    never sent itself, the answer is parsed by :py:class:`GetContent`.
+    """
+
+    method = Method.GET
+    path = "/repos/{owner}/{repo}/contents"
+
+    owner: str = path_param()
+    repo: str = path_param()
+
+    ref: str | None = query(default=None)
 
 
 class GetReadme(GitHubOperation[ContentFile]):
@@ -121,8 +168,9 @@ class CreateOrUpdateFile(GitHubOperation[FileCommit]):
     owner: str = path_param()
     repo: str = path_param()
 
-    file_path: str = path_param()
-    """The path of the file within the repository."""
+    file_path: str = path_param(allow_slash=True)
+    """The path of the file within the repository, without a leading
+    or trailing slash."""
 
     message: str = json_field()
     """The commit message."""
@@ -163,8 +211,9 @@ class DeleteFile(GitHubOperation[FileCommit]):
     owner: str = path_param()
     repo: str = path_param()
 
-    file_path: str = path_param()
-    """The path of the file within the repository."""
+    file_path: str = path_param(allow_slash=True)
+    """The path of the file within the repository, without a leading
+    or trailing slash."""
 
     message: str = json_field()
     """The commit message."""

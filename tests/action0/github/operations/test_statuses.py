@@ -34,3 +34,17 @@ class GetCombinedStatusTestCase(unittest.TestCase):
         )
         self.assertEqual(combined.state, StatusState.SUCCESS)
         self.assertEqual(combined.statuses[0].context, "ci/build")
+
+    def test_request_keeps_a_ref_in_one_segment(self) -> None:
+        """
+        Test that a ref with a slash stays one path segment, so it
+        cannot be mistaken for a longer path in front of ``/status``.
+        """
+        request = GetCombinedStatus(owner="octo", repo="demo", ref="heads/main").as_request(
+            "https://api.github.com"
+        )
+
+        self.assertEqual(
+            request.url.as_str(),
+            "https://api.github.com/repos/octo/demo/commits/heads%2Fmain/status",
+        )

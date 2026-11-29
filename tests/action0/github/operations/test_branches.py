@@ -77,3 +77,16 @@ class GetBranchTestCase(unittest.TestCase):
         )
         assert branch.commit is not None
         self.assertEqual(branch.commit.message, "Fix all the bugs")
+
+    def test_request_keeps_a_branch_name_in_one_segment(self) -> None:
+        """
+        Test that the slash of a branch name is sent as ``%2F``: the
+        name stays the one path segment the template gives it.
+        """
+        request = GetBranch(owner="octo", repo="demo", branch="feature/x").as_request(
+            "https://api.github.com"
+        )
+
+        self.assertEqual(
+            request.url.as_str(), "https://api.github.com/repos/octo/demo/branches/feature%2Fx"
+        )

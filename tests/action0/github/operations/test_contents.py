@@ -2,6 +2,8 @@ import base64
 import json
 import unittest
 
+from action0.client import BodyMode
+from action0.client import RequestOptions
 from action0.client.testing import StubBackend
 from action0.github import ContentFile
 from action0.github import CreateOrUpdateFile
@@ -47,6 +49,81 @@ class GetContentTestCase(unittest.TestCase):
             request.url.as_str(),
             "https://api.github.com/repos/octo/demo/contents/src/hello.py?ref=v1.0.0",
         )
+
+    def test_request_encodes_each_segment(self) -> None:
+        """
+        Test that the slashes of ``file_path`` separate path segments
+        and everything else in a segment is percent-encoded.
+        """
+        request = GetContent(
+            owner="octo", repo="demo", file_path="docs/my notes/a#b.md"
+        ).as_request("https://api.github.com")
+
+        self.assertEqual(
+            request.url.as_str(),
+            "https://api.github.com/repos/octo/demo/contents/docs/my%20notes/a%23b.md",
+        )
+
+    def test_request_for_the_root(self) -> None:
+        """
+        Test that an empty ``file_path`` addresses the repository root,
+        with the ``ref`` still in the query.
+        """
+        root = GetContent(owner="octo", repo="demo", file_path="")
+        at_ref = GetContent(owner="octo", repo="demo", file_path="", ref="v1.0.0")
+
+        self.assertEqual(
+            root.as_request("https://api.github.com").url.as_str(),
+            "https://api.github.com/repos/octo/demo/contents",
+        )
+        self.assertEqual(
+            at_ref.as_request("https://api.github.com").url.as_str(),
+            "https://api.github.com/repos/octo/demo/contents?ref=v1.0.0",
+        )
+
+    def test_root_request_matches_a_file_request(self) -> None:
+        """
+        Test that the request for the root differs from a file's only in
+        its path: same method, same headers, and the operation's own
+        request options.
+        """
+
+        class SpooledContent(GetContent):
+            request_options = RequestOptions(body=BodyMode.SPOOL)
+
+        root = SpooledContent(owner="octo", repo="demo", file_path="").as_request()
+        file = SpooledContent(owner="octo", repo="demo", file_path="a.py").as_request()
+
+        self.assertEqual(root.method, file.method)
+        self.assertEqual(list(root.headers.items()), list(file.headers.items()))
+        self.assertEqual(RequestOptions.of(root).body, BodyMode.SPOOL)
+
+    def test_parses_root_listing(self) -> None:
+        """
+        Test that the answer for the root is parsed like any directory
+        listing.
+        """
+        backend = StubBackend(Response(200, body=json.dumps(DIRECTORY_PAYLOAD)))
+        client = GitHubClient(backend)
+
+        content = client.send(GetContent(owner="octo", repo="demo", file_path=""))
+
+        self.assertEqual(
+            backend.requests[0].url.as_str(), "https://api.github.com/repos/octo/demo/contents"
+        )
+        assert isinstance(content, list)
+        self.assertEqual([entry.name for entry in content], ["hello.py", "lib"])
+
+    def test_refuses_segments_that_leave_the_template(self) -> None:
+        """
+        Test that a ``file_path`` with a ``..``, ``.`` or empty segment
+        is refused: it would address another endpoint.
+        """
+        for file_path in ("../../orgs/octo", "src/./a.py", "src//a.py", "/src", "src/"):
+            with self.subTest(file_path=file_path):
+                operation = GetContent(owner="octo", repo="demo", file_path=file_path)
+                with self.assertRaises(ValueError):
+                    operation.as_request("https://api.github.com")
 
     def test_parses_file_payload(self) -> None:
         """
