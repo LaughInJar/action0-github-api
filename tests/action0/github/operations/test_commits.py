@@ -107,6 +107,18 @@ class GetCommitTestCase(unittest.TestCase):
             request.url.as_str(), "https://api.github.com/repos/octo/demo/commits/main"
         )
 
+    def test_request_keeps_a_ref_in_one_segment(self) -> None:
+        """
+        Test that the slash of a qualified ref is sent as ``%2F``.
+        """
+        request = GetCommit(owner="octo", repo="demo", ref="heads/main").as_request(
+            "https://api.github.com"
+        )
+
+        self.assertEqual(
+            request.url.as_str(), "https://api.github.com/repos/octo/demo/commits/heads%2Fmain"
+        )
+
     def test_parses_into_commit(self) -> None:
         """
         Test that the payload is parsed into a
@@ -154,6 +166,20 @@ class CompareCommitsTestCase(unittest.TestCase):
         self.assertEqual(
             request.url.as_str(),
             "https://api.github.com/repos/octo/demo/compare/main...topic",
+        )
+
+    def test_request_keeps_slash_refs_in_the_one_segment(self) -> None:
+        """
+        Test that branch names with a slash do not split the
+        ``{base}...{head}`` segment.
+        """
+        request = CompareCommits(
+            owner="octo", repo="demo", base="release/1.0", head="feature/x"
+        ).as_request("https://api.github.com")
+
+        self.assertEqual(
+            request.url.as_str(),
+            "https://api.github.com/repos/octo/demo/compare/release%2F1.0...feature%2Fx",
         )
 
     def test_parses_into_comparison(self) -> None:

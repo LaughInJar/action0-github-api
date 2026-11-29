@@ -89,7 +89,9 @@ class GetCommit(GitHubOperation[Commit]):
     repo: str = path_param()
 
     ref: str = path_param()
-    """The commit to fetch — a sha, branch name or tag name."""
+    """The commit to fetch — a sha, branch name or tag name. It fills
+    one path segment: the slash of ``heads/main`` or of a branch
+    ``feature/x`` is sent as ``%2F``, which GitHub accepts."""
 
     def load_json(self, data: Any) -> Commit:
         """

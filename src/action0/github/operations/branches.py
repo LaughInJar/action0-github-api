@@ -63,8 +63,8 @@ class GetBranch(GitHubOperation[Branch]):
     repo: str = path_param()
 
     branch: str = path_param()
-    """The branch name (slashes in names like ``feature/x`` are
-    fine)."""
+    """The branch name. It fills one path segment: the slash of a name
+    like ``feature/x`` is sent as ``%2F``, which GitHub accepts."""
 
     def load_json(self, data: Any) -> Branch:
         """

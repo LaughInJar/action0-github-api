@@ -438,6 +438,10 @@ print(commit.additions, commit.deletions)  # only GetCommit carries these
 print([(f.status, f.filename) for f in commit.files or []])
 ```
 
+A ref fills one path segment: the slash of `heads/main`, or of a branch
+named `feature/x`, is sent as `%2F`, which GitHub accepts. The same
+holds for the branch, tag and label names of the other operations.
+
 {py:class}`~action0.github.operations.commits.CompareCommits` compares
 two refs — GitHub's three-dot comparison, measuring `head` against the
 merge base like `git log base...head`. The endpoint's combined
@@ -474,11 +478,12 @@ else:
 ```
 
 The field is `file_path` because GitHub's parameter name, `path`, is
-the operation's own path template attribute; `""` lists the repository
-root, and `ref` reads from any branch, tag or sha. One size limit to
-know: files between 1 and 100 MB arrive with `encoding: "none"` and no
-inlined content — `decoded` raises `ValueError` then; fetch the bytes
-via the entry's `download_url` instead.
+the operation's own path template attribute. Its slashes separate path
+segments (write it without a leading or trailing slash); `""` lists the
+repository root, and `ref` reads from any branch, tag or sha. One size
+limit to know: files between 1 and 100 MB arrive with `encoding: "none"`
+and no inlined content — `decoded` raises `ValueError` then; fetch the
+bytes via the entry's `download_url` instead.
 
 {py:class}`~action0.github.operations.contents.GetReadme` finds the
 README whatever it is called (`README.md`, `README.rst`, …):
