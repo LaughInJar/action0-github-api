@@ -164,7 +164,7 @@ from .pagination import all_items_async
 from .pagination import all_items_deferred
 from .retry import GitHubRetryPolicy
 
-__version__: str = "0.1.0"
+__version__: str = "0.2.0"
 
 __all__ = [
     "AddAssignees",
